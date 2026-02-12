@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>متاهة جمع الكسور</title>
+
+<style>
+/* ألوان باستيل */
+:root {
+  --mint: #C8F7DC;
+  --peach: #FFD8C2;
+  --lavender: #E8D9FF;
+  --sky: #D6EEFF;
+  --dark: #444;
+  --text: #333;
+}
+
+body {
+  background: var(--lavender);
+  font-family: "Cairo", sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+}
+
+h1 {
+  margin-top: 20px;
+  font-size: 32px;
+  color: var(--dark);
+}
+
+#teacher {
+  margin-top: 5px;
+  font-size: 14px;
+  color: #555;
+}
+
+#score {
+  margin-top: 10px;
+  font-size: 20px;
+  background: var(--mint);
+  padding: 8px 20px;
+  border-radius: 10px;
+  display: inline-block;
+  border: 2px solid #9be7c4;
+}
+
+#levelName {
+  margin-top: 10px;
+  font-size: 22px;
+  color: var(--dark);
+}
+
+#maze {
+  margin: 20px auto;
+  display: grid;
+  grid-template-columns: repeat(10, 45px);
+  grid-template-rows: repeat(10, 45px);
+  gap: 3px;
+  padding: 10px;
+  background: white;
+  border-radius: 15px;
+  border: 3px solid var(--peach);
+  box-shadow: 0 0 10px #0002;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+
+.cell {
+  width: 45px;
+  height: 45px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+}
+
+.wall {
+  background: var(--sky);
+}
+
+.path {
+  background: #fff;
+}
+
+.fraction {
+  background: var(--peach);
+  border: 2px solid #ffb899;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.fraction.collected {
+  background: #9be7c4;
+  border-color: #6ecf9f;
+}
+
+.player {
+  background: #ff8a80;
+  border-radius: 50%;
+  border: 3px solid #ffb3ae;
+}
+
+.goal {
+  background: #a5d6a7;
+  border: 2px solid #81c784;
+}
+
+#status {
+  font-size: 18px;
+  margin-top: 10px;
+}
+
+#restart {
+  margin-top: 20px;
+  padding: 10px 20px;
+  background: var(--sky);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+#restart:hover {
+  background: #bde7ff;
+}
+</style>
+</head>
+
+<body>
+
+<h1>متاهة جمع الكسور</h1>
+<div id="teacher">إعداد المعلمة: تغريد المطيري</div>
+
+<div id="score">النقاط: 0</div>
+<div id="levelName"></div>
+<div id="status"></div>
+
+<div id="maze"></div>
+
+<button id="restart">إعادة من البداية</button>
+
+<!-- مؤثرات صوتية -->
+<audio id="collectSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_7e6c2b8e4a.mp3?filename=correct-2-46134.mp3"></audio>
+<audio id="winSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_7e6c2b8e4a.mp3?filename=correct-2-46134.mp3"></audio>
+<audio id="levelUpSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_7e6c2b8e4a.mp3?filename=correct-2-46134.mp3"></audio>
+
+<script>
+/* نفس المستويات السابقة لكن مع نظام نقاط */
+const levels = [
+  {
+    name: "المستوى 1 - أنصاف",
+    target: 1,
+    grid: [
+      "WWWWWWWWWW",
+      "WPPPPPPPPW",
+      "W PWPWP WP",
+      "W PWPWP WP",
+      "W PPPPP PP",
+      "W WPWWP WP",
+      "W PPPPP PW",
+      "W WPWPW PW",
+      "W PPPPPP W",
+      "WWWWWWWWWW",
+    ],
+    fractions: [
+      { r: 1, c: 2, text: "1/2", value: 0.5 },
+      { r: 1, c: 7, text: "1/2", value: 0.5 },
+      { r: 4, c: 4, text: "1/4", value: 0.25 },
+      { r: 6, c: 6, text: "3/4", value: 0.75 },
+    ],
+    start: { r: 8, c: 1 },
+    goal: { r: 1, c: 8 }
+  }
+];
+
+let levelIndex = 0;
+let score = 0;
+let player = { r: 0, c: 0 };
+let collected = 0;
+
+const maze = document.getElementById("maze");
+const scoreEl = document.getElementById("score");
+const levelName = document.getElementById("levelName");
+const statusEl = document.getElementById("status");
+
+function loadLevel() {
+  const L = levels[levelIndex];
+  maze.innerHTML = "";
+  maze.style.opacity = 0;
+
+  setTimeout(() => {
+    maze.style.opacity = 1;
+  }, 100);
+
+  levelName.textContent = L.name;
+  collected = 0;
+  statusEl.textContent = `اجمع كسور مجموعها = ${L.target}`;
+
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 10; c++) {
+      const cell = document.createElement("div");
+      cell.classList.add("cell");
+
+      if (L.grid[r][c] === "W") cell.classList.add("wall");
+      else cell.classList.add("path");
+
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      maze.appendChild(cell);
+    }
+  }
+
+  L.fractions.forEach((f, i) => {
+    const cell = getCell(f.r, f.c);
+    cell.classList.add("fraction");
+    cell.textContent = f.text;
+    cell.dataset.index = i;
+  });
+
+  player = { ...L.start };
+  updatePlayer();
+}
+
+function getCell(r, c) {
+  return maze.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+function updatePlayer() {
+  document.querySelectorAll(".player").forEach(e => e.classList.remove("player"));
+  getCell(player.r, player.c).classList.add("player");
+}
+
+function move(dr, dc) {
+  const L = levels[levelIndex];
+  const nr = player.r + dr;
+  const nc = player.c + dc;
+
+  if (L.grid[nr][nc] === "W") return;
+
+  player.r = nr;
+  player.c = nc;
+  updatePlayer();
+
+  checkFraction();
+  checkGoal();
+}
+
+function checkFraction() {
+  const L = levels[levelIndex];
+  const cell = getCell(player.r, player.c);
+
+  if (cell.classList.contains("fraction") && !cell.classList.contains("collected")) {
+    const f = L.fractions[cell.dataset.index];
+    collected += f.value;
+    cell.classList.add("collected");
+
+    score += 10;
+    scoreEl.textContent = `النقاط: ${score}`;
+
+    document.getElementById("collectSound").play();
+  }
+}
+
+function checkGoal() {
+  const L = levels[levelIndex];
+  if (player.r === L.goal.r && player.c === L.goal.c) {
+    if (Math.abs(collected - L.target) < 0.01) {
+      statusEl.textContent = "أحسنت! وصلت للهدف الصحيح";
+      document.getElementById("winSound").play();
+    } else {
+      statusEl.textContent = "المجموع غير صحيح، حاول مرة أخرى";
+    }
+  }
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowUp") move(-1, 0);
+  if (e.key === "ArrowDown") move(1, 0);
+  if (e.key === "ArrowLeft") move(0, -1);
+  if (e.key === "ArrowRight") move(0, 1);
+});
+
+document.getElementById("restart").onclick = () => {
+  score = 0;
+  scoreEl.textContent = "النقاط: 0";
+  levelIndex = 0;
+  loadLevel();
+};
+
+loadLevel();
+</script>
+
+</body>
+</html>
